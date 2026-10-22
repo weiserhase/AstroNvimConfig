@@ -31,6 +31,10 @@ return {
       }
 
       opts.config = opts.config or {}
+      -- lspconfig's default clangd filetypes include "proto", which clangd can't parse
+      opts.config.clangd = vim.tbl_deep_extend("force", opts.config.clangd or {}, {
+        filetypes = { "c", "cpp", "objc", "objcpp", "cuda" },
+      })
       opts.config.pyright = opts.config.pyright or {}
       opts.config.pyright.settings = opts.config.pyright.settings or {}
       opts.config.pyright.settings.python = vim.tbl_deep_extend("force", opts.config.pyright.settings.python or {}, {
@@ -75,6 +79,28 @@ return {
       opts.mappings.n = opts.mappings.n or {}
       opts.mappings.n["<Leader>j"] = { "<C-o>", desc = "Jump back" }
       opts.mappings.n["<Leader>k"] = { "<C-i>", desc = "Jump forward" }
+      opts.mappings.t = opts.mappings.t or {}
+      opts.mappings.t["<Esc><Esc>"] = { "<C-\\><C-n>", desc = "Exit terminal mode" }
+
+      -- keep the cursor line vertically centered, even at the end of the file.
+      -- (not scrolloff=999: at EOF it fights zz and snaps the view back on InsertLeave / :w)
+      opts.autocmds = opts.autocmds or {}
+      opts.autocmds.center_cursor = {
+        {
+          event = { "CursorMoved", "CursorMovedI", "InsertLeave", "BufWritePost", "BufEnter", "WinEnter" },
+          desc = "Keep cursor line centered, even at end of file",
+          callback = function()
+            if vim.bo.buftype ~= "" then return end
+            -- :normal clamps the cursor off the end of the line in insert mode, so put it back afterwards
+            local cursor = vim.api.nvim_win_get_cursor(0)
+            vim.cmd "normal! zz"
+            vim.api.nvim_win_set_cursor(0, cursor)
+          end,
+        },
+      }
+
+      -- refresh diagnostics while typing, not only after leaving insert mode
+      opts.diagnostics = vim.tbl_deep_extend("force", opts.diagnostics or {}, { update_in_insert = true })
     end,
   },
   {
@@ -99,6 +125,24 @@ return {
       { "<Leader>gw", "<Cmd>Gwrite<CR>", desc = "Git add current file (Fugitive)" },
       { "<Leader>gr", "<Cmd>Gread<CR>", desc = "Git checkout current file (Fugitive)" },
       { "<Leader>gc", "<Cmd>Git commit<CR>", desc = "Git commit (Fugitive)" },
+    },
+  },
+  {
+    -- AstroNvim only falls back on UfoFallbackException; any other LSP error (e.g. clangd's
+    -- "folding ranges for non-added document" right after :w of a new file) popped up as an error
+    "kevinhwang91/nvim-ufo",
+    optional = true,
+    opts = {
+      provider_selector = function(_, filetype, buftype)
+        if filetype == "" or buftype == "nofile" then return "indent" end
+        return function(bufnr)
+          local ufo = require "ufo"
+          return ufo
+            .getFolds(bufnr, "lsp")
+            :catch(function() return ufo.getFolds(bufnr, "treesitter") end)
+            :catch(function() return ufo.getFolds(bufnr, "indent") end)
+        end
+      end,
     },
   },
   {
