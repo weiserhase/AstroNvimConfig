@@ -30,6 +30,14 @@ return {
       treesitter = {
         highlight = false,
       },
+      -- Route undo/redo through VS Code so collaborative-editing extensions
+      -- (P2P Live Share) keep a per-participant undo history.
+      mappings = {
+        n = {
+          u = { function() require("vscode").call "undo" end, desc = "Undo (VS Code)" },
+          ["<C-r>"] = { function() require("vscode").call "redo" end, desc = "Redo (VS Code)" },
+        },
+      },
     },
   },
   { "AstroNvim/astroui", opts = { colorscheme = false } },
